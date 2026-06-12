@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tableur Online</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/handsontable/12.4.0/handsontable.full.min.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green: #1d6a40; --green-mid: #217346; --green-lt: #e8f5ee;
+      --border: #c4c4c4; --bar-bg: #f3f3f3;
+    }
+    html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; }
+    #app { display: flex; flex-direction: column; height: 100vh; background: #fff; }
+
+    /* TITLE BAR */
+    #title-bar { background: var(--green); color: #fff; display: flex; align-items: center; padding: 5px 12px; flex-shrink: 0; user-select: none; }
+    .t-logo { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 15px; letter-spacing: -.3px; }
+    .t-logo .icon { width: 22px; height: 22px; background: #fff; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: var(--green); font-weight: 900; font-size: 13px; }
+
+    /* RIBBON */
+    #ribbon { background: var(--bar-bg); border-bottom: 1px solid var(--border); padding: 4px 8px; display: flex; align-items: center; gap: 2px; flex-shrink: 0; overflow-x: auto; }
+    #ribbon::-webkit-scrollbar { height: 3px; }
+    #ribbon::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+    .rsep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; flex-shrink: 0; }
+    .tb { height: 28px; min-width: 28px; padding: 0 5px; border: 1px solid transparent; border-radius: 3px; background: transparent; cursor: pointer; font-size: 12px; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; color: #333; gap: 3px; white-space: nowrap; transition: background .1s, border-color .1s; flex-shrink: 0; }
+    .tb:hover  { background: #dce8f3; border-color: #a8c5de; }
+    .tb.active { background: #c5ddf0; border-color: #5b9bd5; }
+    .tb-sel { height: 28px; border: 1px solid var(--border); border-radius: 3px; background: #fff; font-size: 12px; font-family: inherit; padding: 0 4px; color: #333; cursor: pointer; flex-shrink: 0; }
+    .tb-sel:focus { outline: none; border-color: #5b9bd5; }
+    /* FORMULA BAR */
+    #fbar { background: #fff; border-bottom: 1px solid var(--border); padding: 3px 8px; display: flex; align-items: center; gap: 6px; flex-shrink: 0; position: relative; }
+    #fbar:focus-within { background: #f0f7ff; }
+    #name-box { width: 68px; height: 25px; border: 1px solid var(--border); border-radius: 2px; text-align: center; font-size: 12px; font-weight: 600; font-family: inherit; padding: 0 4px; flex-shrink: 0; }
+    #name-box:focus { outline: none; border-color: #5b9bd5; box-shadow: 0 0 0 2px rgba(91,155,213,.25); }
+    #fx-icon { font-size: 13px; color: #888; font-style: italic; font-family: Georgia, serif; flex-shrink: 0; }
+    #formula-input { flex: 1; height: 25px; border: 1px solid var(--border); border-radius: 2px; padding: 0 8px; font-size: 12px; font-family: 'Consolas', 'Courier New', monospace; }
+    #formula-input:focus { outline: none; border-color: #5b9bd5; box-shadow: 0 0 0 2px rgba(91,155,213,.25); }
+
+    /* AUTOCOMPLETE DROPDOWN */
+    #fn-dropdown {
+      display: none; position: fixed; z-index: 99999;
+      background: #fff; border: 1px solid #5b9bd5; border-radius: 4px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.18); min-width: 220px; max-height: 220px;
+      overflow-y: auto; font-family: 'Consolas', 'Courier New', monospace; font-size: 12px;
+    }
+    #fn-dropdown::-webkit-scrollbar { width: 5px; }
+    #fn-dropdown::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+    .fn-item {
+      padding: 5px 10px; cursor: pointer; display: flex; align-items: baseline;
+      gap: 8px; border-bottom: 1px solid #f0f0f0;
+    }
+    .fn-item:last-child { border-bottom: none; }
+    .fn-item:hover, .fn-item.selected { background: #e8f0fd; }
+    .fn-item .fn-name { font-weight: 700; color: #1a4da0; min-width: 90px; }
+    .fn-item .fn-desc { color: #666; font-size: 11px; font-family: 'Segoe UI', sans-serif; }
+
+    /* GRID */
+    #grid-wrap { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+    #hot { width: 100%; height: 100%; }
+
+    /* SHEET TABS */
+    #tabs-bar { display: flex; align-items: flex-end; background: #ededed; border-top: 1px solid var(--border); height: 27px; padding: 0 4px; flex-shrink: 0; overflow-x: auto; gap: 2px; }
+    #tabs-bar::-webkit-scrollbar { height: 3px; }
+    .sh-tab { padding: 3px 14px 2px; background: #d6d6d6; border: 1px solid var(--border); border-bottom: none; border-radius: 4px 4px 0 0; cursor: pointer; font-size: 12px; color: #555; white-space: nowrap; user-select: none; transition: background .1s; }
+    .sh-tab:hover:not(.active) { background: #e2e2e2; }
+    .sh-tab.active { background: #fff; color: var(--green); font-weight: 600; border-top: 2px solid var(--green); }
+    #add-tab { padding: 2px 9px; background: transparent; border: none; cursor: pointer; font-size: 19px; color: #888; line-height: 1; }
+    #add-tab:hover { color: var(--green); }
+
+    /* STATUS BAR */
+    #status-bar { background: var(--green-mid); color: rgba(255,255,255,.92); padding: 2px 14px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; flex-shrink: 0; }
+    .stat-pills { display: flex; gap: 14px; }
+
+    /* HANDSONTABLE TWEAKS */
+    .handsontable td { font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; }
+    .handsontable .colHeader { font-size: 12px; }
+    .handsontable .htCore tr th { font-size: 11px; color: #555; }
+
+    /* TAB CONTEXT MENU */
+    #tab-ctx-menu { display: none; position: fixed; z-index: 9999; background: #fff; border: 1px solid #ccc; border-radius: 4px; box-shadow: 2px 4px 12px rgba(0,0,0,.18); min-width: 150px; font-size: 13px; }
+    #tab-ctx-menu .ctx-item { padding: 7px 16px; cursor: pointer; color: #222; }
+    #tab-ctx-menu .ctx-item:hover { background: #e8f5ee; color: var(--green); }
+    #tab-ctx-menu .ctx-item.danger { color: #c0392b; }
+    #tab-ctx-menu .ctx-item.danger:hover { background: #fdecea; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="title-bar">
+    <div class="t-logo">
+      <div class="icon">T</div>
+      Tableur Online
+    </div>
+  </div>
+
+  <div id="ribbon">
+    <button class="tb" id="btn-undo" title="Annuler (Ctrl+Z)">↩ Annuler</button>
+    <button class="tb" id="btn-redo" title="Rétablir (Ctrl+Y)">Rétablir ↪</button>
+    <div class="rsep"></div>
+
+    <button class="tb" id="btn-bold"      title="Gras (Ctrl+B)"     style="font-weight:900;font-size:14px;">G</button>
+    <button class="tb" id="btn-italic"    title="Italique (Ctrl+I)" style="font-style:italic;font-size:14px;">I</button>
+    <button class="tb" id="btn-underline" title="Souligné (Ctrl+U)" style="text-decoration:underline;font-size:14px;">S</button>
+    <div class="rsep"></div>
+
+    <button class="tb" id="btn-left"   title="Aligner à gauche">
+      <svg width="14" height="12"><line x1="0" y1="2" x2="14" y2="2" stroke="currentColor" stroke-width="1.6"/><line x1="0" y1="6" x2="9" y2="6" stroke="currentColor" stroke-width="1.6"/><line x1="0" y1="10" x2="11" y2="10" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+    <button class="tb" id="btn-center" title="Centrer">
+      <svg width="14" height="12"><line x1="0" y1="2" x2="14" y2="2" stroke="currentColor" stroke-width="1.6"/><line x1="2.5" y1="6" x2="11.5" y2="6" stroke="currentColor" stroke-width="1.6"/><line x1="1" y1="10" x2="13" y2="10" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+    <button class="tb" id="btn-right"  title="Aligner à droite">
+      <svg width="14" height="12"><line x1="0" y1="2" x2="14" y2="2" stroke="currentColor" stroke-width="1.6"/><line x1="5" y1="6" x2="14" y2="6" stroke="currentColor" stroke-width="1.6"/><line x1="3" y1="10" x2="14" y2="10" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+    <div class="rsep"></div>
+
+    <button class="tb" id="btn-merge" title="Fusionner/Défusionner">⊞ Fusionner</button>
+  </div>
+
+  <div id="fbar">
+    <input type="text" id="name-box" value="A1" spellcheck="false">
+    <div id="fx-icon"><i>f</i><sub>x</sub></div>
+    <input type="text" id="formula-input" placeholder="Saisissez une valeur ou une formule (commencer par =)…" spellcheck="false" autocomplete="off">
+  </div>
+
+  <div id="fn-dropdown"></div>
+
+  <div id="grid-wrap"><div id="hot"></div></div>
+
+  <div id="tabs-bar">
+    <button id="add-tab" title="Ajouter une feuille">+</button>
+  </div>
+
+  <div id="status-bar">
+    <span id="s-mode">Prêt</span>
+    <div class="stat-pills">
+      <span id="s-count"></span>
+      <span id="s-sum"></span>
+      <span id="s-avg"></span>
+    </div>
+  </div>
+
+  <div id="tab-ctx-menu">
+    <div class="ctx-item" id="ctx-rename">Renommer</div>
+    <div class="ctx-item danger" id="ctx-delete">Supprimer</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/handsontable/12.4.0/handsontable.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hyperformula/2.4.0/hyperformula.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hyperformula@2.4.0/dist/languages/frFR.js"></script>
+<script>
+'use strict';
+
+// ═══════════════════ CONFIG ═══════════════════
+const ROWS = 100, COLS = 26;
+
+const state = {
+  sheet: 0,
+  // lastSel is the selection snapshot taken on mousedown — used by toolbar
+  // so that clicking a button doesn't lose the selection
+  lastSel: {r1:0, c1:0, r2:0, c2:0},
+  sel:     {r1:0, c1:0, r2:0, c2:0},
+  editing: false,
+  fbarEditing: false,
+  ctxTabIdx: -1
+};
+
+const sheetData   = [];
+const sheetStyles = [];
+const sheetNames  = [];
+const sheetMerges = [];
+
+// ═══════════════════ HELPERS ═══════════════════
+const emptyGrid = () => Array.from({length: ROWS}, () => new Array(COLS).fill(''));
+const ck = (r, c) => `${r}_${c}`;
+function getStyle(si, r, c) { return sheetStyles[si][ck(r,c)] || {}; }
+function patchStyle(si, r, c, patch) {
+  sheetStyles[si][ck(r,c)] = Object.assign({}, sheetStyles[si][ck(r,c)] || {}, patch);
+}
+function colLetter(col) {
+  let s = ''; col++;
+  while (col > 0) { s = String.fromCharCode(64 + ((col-1)%26+1)) + s; col = Math.floor((col-1)/26); }
+  return s;
+}
+function colIndex(str) {
+  let n = 0;
+  for (const ch of str.toUpperCase()) n = n*26 + (ch.charCodeAt(0)-64);
+  return n-1;
+}
+const cellRef = (r,c) => `${colLetter(c)}${r+1}`;
+
+// ═══════════════════ INIT SHEET ═══════════════════
+sheetData.push(emptyGrid());
+sheetStyles.push({});
+sheetNames.push('Feuil1');
+sheetMerges.push([]);
+
+// ═══════════════════ HYPERFORMULA ═══════════════════
+// Register French language so SOMME, MOYENNE, NB, SI, etc. are recognized
+try {
+  if (typeof HyperFormula !== 'undefined' && HyperFormula.languages && HyperFormula.languages.frFR) {
+    HyperFormula.registerLanguage('frFR', HyperFormula.languages.frFR);
+  }
+} catch(e) {}
+const hf = HyperFormula.buildEmpty({ licenseKey: 'internal-use-in-handsontable', language: 'frFR' });
+
+// ═══════════════════ CUSTOM RENDERER ═══════════════════
+function customRenderer(hotInst, td, row, col, prop, value, cellProps) {
+  Handsontable.renderers.TextRenderer.apply(this, arguments);
+  const s = getStyle(state.sheet, row, col);
+  td.style.fontWeight      = s.bold      ? 'bold'      : '';
+  td.style.fontStyle       = s.italic    ? 'italic'    : '';
+  td.style.textDecoration  = s.underline ? 'underline' : '';
+  td.style.textAlign       = s.align     || '';
+}
+Handsontable.renderers.registerRenderer('custom', customRenderer);
+
+// ═══════════════════ HANDSONTABLE ═══════════════════
+const container = document.getElementById('hot');
+
+const hot = new Handsontable(container, {
+  data: sheetData[0],
+  rowHeaders: true,
+  colHeaders: col => colLetter(col),
+  renderer: 'custom',
+  formulas: { engine: hf, sheetName: 'Feuil1' },
+  contextMenu: {
+    items: {
+      row_above:  { name: 'Insérer une ligne au-dessus' },
+      row_below:  { name: 'Insérer une ligne en-dessous' },
+      col_left:   { name: 'Insérer une colonne à gauche' },
+      col_right:  { name: 'Insérer une colonne à droite' },
+      sep1: '---------',
+      remove_row: { name: 'Supprimer la ligne' },
+      remove_col: { name: 'Supprimer la colonne' },
+      sep2: '---------',
+      copy: { name: 'Copier' },
+      cut:  { name: 'Couper' },
+      sep3: '---------',
+      clear_contents: {
+        name: 'Effacer le contenu',
+        callback() {
+          const changes = [];
+          (hot.getSelected()||[]).forEach(([r1,c1,r2,c2]) => {
+            for (let r=Math.min(r1,r2); r<=Math.max(r1,r2); r++)
+              for (let c=Math.min(c1,c2); c<=Math.max(c1,c2); c++)
+                changes.push([r,c,'']);
+          });
+          hot.setDataAtCell(changes);
+        }
+      },
+      clear_formatting: {
+        name: 'Effacer la mise en forme',
+        callback() {
+          (hot.getSelected()||[]).forEach(([r1,c1,r2,c2]) => {
+            for (let r=Math.min(r1,r2); r<=Math.max(r1,r2); r++)
+              for (let c=Math.min(c1,c2); c<=Math.max(c1,c2); c++)
+                sheetStyles[state.sheet][ck(r,c)] = {};
+          });
+          hot.render();
+        }
+      }
+    }
+  },
+  manualColumnResize: true,
+  manualRowResize: true,
+  minSpareRows: 8,
+  minSpareCols: 2,
+  mergeCells: [],
+  undo: true,
+  width: '100%',
+  height: '100%',
+  stretchH: 'none',
+  rowHeights: 22,
+  colWidths: 80,
+  licenseKey: 'non-commercial-and-evaluation',
+  outsideClickDeselects: false,
+
+  afterSelectionEnd(r, c, r2, c2) {
+    state.sel = {r1:r, c1:c, r2, c2};
+    state.lastSel = {r1:r, c1:c, r2, c2};
+    syncNameBox(r,c,r2,c2);
+    syncFBar(r,c);
+    syncToolbar(r,c);
+    updateStatus(r,c,r2,c2);
+  },
+  afterChange(changes, source) {
+    if (source === 'loadData' || !changes) return;
+    changes.forEach(([r,c,,nv]) => {
+      if (r < ROWS && c < COLS) sheetData[state.sheet][r][c] = nv;
+    });
+    if (!state.fbarEditing && changes.length === 1) {
+      const [r,c] = changes[0];
+      if (r === state.sel.r1 && c === state.sel.c1)
+        document.getElementById('formula-input').value = hot.getSourceDataAtCell(r,c) ?? '';
+    }
+  },
+  afterBeginEditing()  {
+    state.editing = true;
+    document.getElementById('s-mode').textContent = 'Modifier';
+    setTimeout(attachCellEditorAutocomplete, 0);
+  },
+  afterFinishEditing() {
+    state.editing = false;
+    document.getElementById('s-mode').textContent = 'Prêt';
+    detachCellEditorAutocomplete();
+  }
+});
+
+// ═══════════════════ SAVE SELECTION ON MOUSEDOWN ═══════════════════
+// Critical: ribbon buttons steal focus. We snapshot selection on mousedown
+// of any ribbon button so applyToSel always has the right cells.
+document.getElementById('ribbon').addEventListener('mousedown', () => {
+  // snapshot whatever HOT thinks is selected right now
+  const sel = hot.getSelected();
+  if (sel && sel.length) {
+    const [r1,c1,r2,c2] = sel[0];
+    state.lastSel = {r1, c1, r2, c2};
+  }
+});
+
+// ═══════════════════ SYNC HELPERS ═══════════════════
+function syncNameBox(r,c,r2,c2) {
+  document.getElementById('name-box').value =
+    (r===r2 && c===c2) ? cellRef(r,c)
+    : `${cellRef(Math.min(r,r2),Math.min(c,c2))}:${cellRef(Math.max(r,r2),Math.max(c,c2))}`;
+}
+function syncFBar(r,c) {
+  const raw = hot.getSourceDataAtCell(r,c);
+  document.getElementById('formula-input').value = raw != null ? raw : '';
+}
+function syncToolbar(r,c) {
+  const s = getStyle(state.sheet,r,c);
+  document.getElementById('btn-bold')     .classList.toggle('active', !!s.bold);
+  document.getElementById('btn-italic')   .classList.toggle('active', !!s.italic);
+  document.getElementById('btn-underline').classList.toggle('active', !!s.underline);
+}
+function updateStatus(r,c,r2,c2) {
+  const rMin=Math.min(r,r2), rMax=Math.max(r,r2), cMin=Math.min(c,c2), cMax=Math.max(c,c2);
+  let count=0, numCount=0, sum=0;
+  for (let row=rMin; row<=rMax; row++) for (let col=cMin; col<=cMax; col++) {
+    const v = hot.getDataAtCell(row,col);
+    if (v!==null && v!=='') {
+      count++;
+      const n = parseFloat(v);
+      if (!isNaN(n)) { numCount++; sum += n; }
+    }
+  }
+  document.getElementById('s-count').textContent = count>1  ? `Nombre: ${count}` : '';
+  document.getElementById('s-sum').textContent   = numCount>1 ? `Somme: ${sum.toLocaleString('fr-FR',{maximumFractionDigits:4})}` : '';
+  document.getElementById('s-avg').textContent   = numCount>1 ? `Moyenne: ${(sum/numCount).toFixed(2)}` : '';
+}
+
+// ═══════════════════ STYLE APPLICATION ═══════════════════
+// Uses lastSel (snapshotted before focus was lost to the button)
+function applyToSel(patch) {
+  const {r1,c1,r2,c2} = state.lastSel;
+  const rMin=Math.min(r1,r2), rMax=Math.max(r1,r2), cMin=Math.min(c1,c2), cMax=Math.max(c1,c2);
+  for (let r=rMin; r<=rMax; r++)
+    for (let c=cMin; c<=cMax; c++)
+      patchStyle(state.sheet, r, c, patch);
+  hot.render();
+  // restore selection visually
+  hot.selectCell(rMin, cMin, rMax, cMax);
+}
+
+function toggleProp(prop) {
+  const {r1,c1} = state.lastSel;
+  const nv = !getStyle(state.sheet, r1, c1)[prop];
+  applyToSel({[prop]: nv});
+  const id = {bold:'btn-bold', italic:'btn-italic', underline:'btn-underline'}[prop];
+  if (id) document.getElementById(id).classList.toggle('active', nv);
+}
+
+// ═══════════════════ TOOLBAR EVENTS ═══════════════════
+document.getElementById('btn-undo').addEventListener('mousedown', e => { e.preventDefault(); hot.undo(); });
+document.getElementById('btn-redo').addEventListener('mousedown', e => { e.preventDefault(); hot.redo(); });
+
+// For formatting buttons use mousedown + preventDefault to prevent focus loss
+['btn-bold','btn-italic','btn-underline'].forEach(id => {
+  document.getElementById(id).addEventListener('mousedown', e => {
+    e.preventDefault();
+    const prop = {
+      'btn-bold':'bold','btn-italic':'italic',
+      'btn-underline':'underline'
+    }[id];
+    toggleProp(prop);
+  });
+});
+
+['btn-left','btn-center','btn-right'].forEach(id => {
+  document.getElementById(id).addEventListener('mousedown', e => {
+    e.preventDefault();
+    applyToSel({align: {'btn-left':'left','btn-center':'center','btn-right':'right'}[id]});
+  });
+});
+
+// ═══════════════════ MERGE CELLS ═══════════════════
+document.getElementById('btn-merge').addEventListener('mousedown', e => {
+  e.preventDefault();
+  const {r1,c1,r2,c2} = state.lastSel;
+  const rMin=Math.min(r1,r2), rMax=Math.max(r1,r2), cMin=Math.min(c1,c2), cMax=Math.max(c1,c2);
+  if (rMin===rMax && cMin===cMax) return;
+
+  const current = sheetMerges[state.sheet];
+
+  // Find if selection exactly matches an existing merge (to unmerge)
+  const exactIdx = current.findIndex(m =>
+    m.row===rMin && m.col===cMin &&
+    m.row+m.rowspan-1===rMax && m.col+m.colspan-1===cMax
+  );
+  // Or any overlapping merge
+  const overlapIdx = exactIdx===-1
+    ? current.findIndex(m =>
+        m.row<=rMax && m.row+m.rowspan-1>=rMin &&
+        m.col<=cMax && m.col+m.colspan-1>=cMin
+      )
+    : -1;
+
+  let newMerges;
+  if (exactIdx !== -1) {
+    newMerges = current.filter((_,i) => i!==exactIdx);
+  } else if (overlapIdx !== -1) {
+    newMerges = current.filter((_,i) => i!==overlapIdx);
+  } else {
+    newMerges = [...current, {row:rMin, col:cMin, rowspan:rMax-rMin+1, colspan:cMax-cMin+1}];
+  }
+
+  sheetMerges[state.sheet] = newMerges;
+
+  // The most reliable way to update mergeCells in HOT 12:
+  // destroy and recreate with the same data, then restore selection
+  const data = hot.getSourceData().map(r => [...r]);
+  hot.updateSettings({ mergeCells: newMerges });
+  hot.render();
+  hot.selectCell(rMin, cMin, rMax, cMax);
+});
+
+// ═══════════════════ FORMULA BAR ═══════════════════
+const fInput = document.getElementById('formula-input');
+const nameBox = document.getElementById('name-box');
+
+fInput.addEventListener('focus', () => { state.fbarEditing = true; });
+fInput.addEventListener('blur',  () => {
+  state.fbarEditing = false;
+  setTimeout(hideFnDropdown, 150);
+});
+fInput.addEventListener('keydown', e => {
+  if (fnDropdownVisible() && fnDropdown._activeEl === fInput) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveFnSel(1); return; }
+    if (e.key === 'ArrowUp')   { e.preventDefault(); moveFnSel(-1); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      const item = document.querySelector('#fn-dropdown .fn-item.selected');
+      if (item) applyFnCompletion(fInput, item.dataset.fn);
+      hideFnDropdown();
+      return;
+    }
+    if (e.key === 'Escape') { hideFnDropdown(); return; }
+  }
+  if (e.key === 'Enter') {
+    state.fbarEditing = true;
+    hot.setDataAtCell(state.sel.r1, state.sel.c1, fInput.value);
+    state.fbarEditing = false;
+    hot.selectCell(state.sel.r1+1, state.sel.c1);
+    e.preventDefault();
+  }
+  if (e.key === 'Escape') {
+    hideFnDropdown();
+    fInput.value = hot.getSourceDataAtCell(state.sel.r1, state.sel.c1) ?? '';
+    state.fbarEditing = true;
+    hot.setDataAtCell(state.sel.r1, state.sel.c1, fInput.value);
+    state.fbarEditing = false;
+    container.focus();
+  }
+});
+fInput.addEventListener('input', () => {
+  updateFnDropdown(fInput);
+  // Live-sync the typed content into the selected cell, keeping it highlighted
+  state.fbarEditing = true;
+  hot.setDataAtCell(state.sel.r1, state.sel.c1, fInput.value);
+});
+fInput.addEventListener('change', () => {
+  if (!fnDropdownVisible()) {
+    state.fbarEditing = true;
+    hot.setDataAtCell(state.sel.r1, state.sel.c1, fInput.value);
+    state.fbarEditing = false;
+  }
+});
+
+nameBox.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const m = nameBox.value.toUpperCase().trim().match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/);
+  if (m) {
+    const r=parseInt(m[2])-1, c=colIndex(m[1]);
+    if (m[3]) hot.selectCell(r,c,parseInt(m[4])-1,colIndex(m[3]));
+    else { hot.selectCell(r,c); hot.scrollViewportTo(r,c); }
+  }
+  e.preventDefault();
+  container.focus();
+});
+
+// ═══════════════════ KEYBOARD SHORTCUTS ═══════════════════
+document.addEventListener('keydown', e => {
+  if (state.editing) return;
+  const active = document.activeElement;
+  if (active === fInput || active === nameBox) return;
+  if ((e.ctrlKey||e.metaKey) && !e.shiftKey) {
+    switch (e.key) {
+      case 'b': case 'B': e.preventDefault(); toggleProp('bold');      break;
+      case 'i': case 'I': e.preventDefault(); toggleProp('italic');    break;
+      case 'u': case 'U': e.preventDefault(); toggleProp('underline'); break;
+    }
+  }
+});
+
+// ═══════════════════ AUTOCOMPLETE ═══════════════════
+const FN_LIST = [
+  { name:'SOMME',     desc:'Additionne les valeurs'              },
+  { name:'MOYENNE',   desc:'Calcule la moyenne'                  },
+  { name:'NB',        desc:'Compte les cellules numériques'      },
+  { name:'NBVAL',     desc:'Compte les cellules non vides'       },
+  { name:'MAX',       desc:'Valeur maximale'                     },
+  { name:'MIN',       desc:'Valeur minimale'                     },
+  { name:'SI',        desc:'Condition SI(test;si_vrai;si_faux)'  },
+  { name:'ET',        desc:'Vrai si tous les arguments sont vrais'},
+  { name:'OU',        desc:'Vrai si un argument est vrai'        },
+  { name:'NON',       desc:'Inverse une valeur logique'          },
+  { name:'SIERREUR',  desc:'Valeur si erreur, sinon formule'     },
+  { name:'RECHERCHEV',desc:'Recherche verticale'                 },
+  { name:'RECHERCHEH',desc:'Recherche horizontale'               },
+  { name:'INDEX',     desc:'Valeur dans une plage'               },
+  { name:'EQUIV',     desc:'Position relative d\'une valeur'     },
+  { name:'CONCATENER',desc:'Assemble des textes'                 },
+  { name:'GAUCHE',    desc:'Caractères de gauche'                },
+  { name:'DROITE',    desc:'Caractères de droite'                },
+  { name:'STXT',      desc:'Sous-chaîne de texte'                },
+  { name:'NBCAR',     desc:'Longueur d\'une chaîne'              },
+  { name:'MAJUSCULE', desc:'Convertit en majuscules'             },
+  { name:'MINUSCULE', desc:'Convertit en minuscules'             },
+  { name:'NOMPROPRE', desc:'Première lettre en majuscule'        },
+  { name:'SUPPRESPACE',desc:'Supprime les espaces superflus'     },
+  { name:'REMPLACER', desc:'Remplace du texte'                   },
+  { name:'SUBSTITUE', desc:'Substitue du texte'                  },
+  { name:'CNUM',      desc:'Convertit texte en nombre'           },
+  { name:'TEXTE',     desc:'Convertit en texte avec format'      },
+  { name:'ARRONDI',   desc:'Arrondit à n décimales'              },
+  { name:'ENT',       desc:'Partie entière inférieure'           },
+  { name:'ABS',       desc:'Valeur absolue'                      },
+  { name:'PUISSANCE', desc:'Élève à une puissance'               },
+  { name:'RACINE',    desc:'Racine carrée'                       },
+  { name:'SOMMEPROD', desc:'Somme des produits'                  },
+  { name:'NB.SI',     desc:'Compte avec condition'               },
+  { name:'SOMME.SI',  desc:'Somme avec condition'                },
+  { name:'MOYENNE.SI',desc:'Moyenne avec condition'              },
+  { name:'AUJOURD_HUI',desc:'Date du jour'                       },
+  { name:'MAINTENANT',desc:'Date et heure actuelles'             },
+  { name:'ANNEE',     desc:'Extrait l\'année d\'une date'        },
+  { name:'MOIS',      desc:'Extrait le mois d\'une date'         },
+  { name:'JOUR',      desc:'Extrait le jour d\'une date'         },
+  { name:'DATE',      desc:'Crée une date'                       },
+  { name:'JOURS',     desc:'Nombre de jours entre deux dates'    },
+  { name:'PI',        desc:'Valeur de π'                         },
+  { name:'ALEA',      desc:'Nombre aléatoire entre 0 et 1'       },
+  { name:'ALEA.ENTRE.BORNES', desc:'Entier aléatoire'            },
+];
+
+const fnDropdown = document.getElementById('fn-dropdown');
+let fnSelIdx = 0;
+fnDropdown._activeEl = null;
+
+function fnDropdownVisible() { return fnDropdown.style.display === 'block'; }
+
+function hideFnDropdown() {
+  fnDropdown.style.display = 'none';
+  fnDropdown.innerHTML = '';
+  fnDropdown._activeEl = null;
+  fnSelIdx = 0;
+}
+
+function getTypingFn(val) {
+  if (!val.startsWith('=') && !val.includes('=')) return null;
+  // Match the last function-like token being typed after = or after ( , ;
+  const m = val.match(/[=(,;]([A-Za-zÀ-ÿ._]+)$/);
+  if (!m) return null;
+  return m[1].toUpperCase();
+}
+
+function updateFnDropdown(el) {
+  const typing = getTypingFn(el.value);
+  if (!typing || typing.length < 1) { hideFnDropdown(); return; }
+  const matches = FN_LIST.filter(f => f.name.startsWith(typing) && f.name !== typing);
+  if (!matches.length) { hideFnDropdown(); return; }
+  fnDropdown.innerHTML = '';
+  fnSelIdx = 0;
+  fnDropdown._activeEl = el;
+  matches.slice(0, 10).forEach((fn, i) => {
+    const div = document.createElement('div');
+    div.className = 'fn-item' + (i===0 ? ' selected' : '');
+    div.dataset.fn = fn.name;
+    div.innerHTML = `<span class="fn-name">${fn.name}</span><span class="fn-desc">${fn.desc}</span>`;
+    div.addEventListener('mousedown', e => {
+      e.preventDefault();
+      applyFnCompletion(el, fn.name);
+      hideFnDropdown();
+    });
+    fnDropdown.appendChild(div);
+  });
+  // Position below the active input (formula bar or in-cell editor)
+  const rect = el.getBoundingClientRect();
+  fnDropdown.style.left = rect.left + 'px';
+  fnDropdown.style.top  = (rect.bottom + 2) + 'px';
+  fnDropdown.style.minWidth = Math.max(rect.width * 0.6, 220) + 'px';
+  fnDropdown.style.display = 'block';
+}
+
+function moveFnSel(dir) {
+  const items = fnDropdown.querySelectorAll('.fn-item');
+  if (!items.length) return;
+  items[fnSelIdx].classList.remove('selected');
+  fnSelIdx = (fnSelIdx + dir + items.length) % items.length;
+  items[fnSelIdx].classList.add('selected');
+  items[fnSelIdx].scrollIntoView({ block: 'nearest' });
+}
+
+function applyFnCompletion(el, fnName) {
+  const val = el.value;
+  // Replace the partial token at the end
+  const newVal = val.replace(/([A-Za-zÀ-ÿ._]+)$/, fnName + '(');
+  el.value = newVal;
+  el.focus();
+  // Put cursor at end
+  el.setSelectionRange(newVal.length, newVal.length);
+  if (el === fInput) {
+    state.fbarEditing = true;
+    hot.setDataAtCell(state.sel.r1, state.sel.c1, newVal);
+  }
+}
+
+// Close dropdown when clicking outside the dropdown and the active input
+document.addEventListener('mousedown', e => {
+  if (!fnDropdown.contains(e.target) && e.target !== fInput && e.target !== fnDropdown._activeEl) {
+    hideFnDropdown();
+  }
+});
+
+// ═══════════════════ IN-CELL AUTOCOMPLETE ═══════════════════
+// Hooks the Handsontable cell editor's textarea so the same function
+// autocomplete dropdown works while typing directly inside a cell.
+let cellEditorEl = null;
+let cellEditorInputHandler = null;
+let cellEditorKeydownHandler = null;
+
+function attachCellEditorAutocomplete() {
+  const editor = hot.getActiveEditor();
+  if (!editor || !editor.TEXTAREA) return;
+  cellEditorEl = editor.TEXTAREA;
+  cellEditorInputHandler = () => updateFnDropdown(cellEditorEl);
+  cellEditorKeydownHandler = e => {
+    if (!fnDropdownVisible() || fnDropdown._activeEl !== cellEditorEl) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopImmediatePropagation(); moveFnSel(1); return; }
+    if (e.key === 'ArrowUp')   { e.preventDefault(); e.stopImmediatePropagation(); moveFnSel(-1); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const item = document.querySelector('#fn-dropdown .fn-item.selected');
+      if (item) applyFnCompletion(cellEditorEl, item.dataset.fn);
+      hideFnDropdown();
+      return;
+    }
+    if (e.key === 'Escape') { hideFnDropdown(); return; }
+  };
+  cellEditorEl.addEventListener('input', cellEditorInputHandler);
+  cellEditorEl.addEventListener('keydown', cellEditorKeydownHandler, true);
+}
+
+function detachCellEditorAutocomplete() {
+  if (cellEditorEl) {
+    cellEditorEl.removeEventListener('input', cellEditorInputHandler);
+    cellEditorEl.removeEventListener('keydown', cellEditorKeydownHandler, true);
+  }
+  cellEditorEl = null;
+  if (fnDropdown._activeEl !== fInput) hideFnDropdown();
+}
+
+// ═══════════════════ SHEET TABS ═══════════════════
+const ctxMenu = document.getElementById('tab-ctx-menu');
+function hideCtxMenu() { ctxMenu.style.display='none'; state.ctxTabIdx=-1; }
+document.addEventListener('click', () => hideCtxMenu());
+
+function renderTabs() {
+  const bar = document.getElementById('tabs-bar');
+  bar.querySelectorAll('.sh-tab').forEach(t => t.remove());
+  const addBtn = document.getElementById('add-tab');
+  sheetNames.forEach((name, idx) => {
+    const tab = document.createElement('button');
+    tab.className = 'sh-tab' + (idx===state.sheet ? ' active' : '');
+    tab.textContent = name;
+    tab.onclick = e => { e.stopPropagation(); hideCtxMenu(); switchSheet(idx); };
+    tab.oncontextmenu = e => {
+      e.preventDefault(); e.stopPropagation();
+      state.ctxTabIdx = idx;
+      ctxMenu.style.display = 'block';
+      ctxMenu.style.left = e.clientX + 'px';
+      ctxMenu.style.top  = e.clientY + 'px';
+      const rect = ctxMenu.getBoundingClientRect();
+      if (rect.right  > window.innerWidth)  ctxMenu.style.left = (e.clientX - rect.width)  + 'px';
+      if (rect.bottom > window.innerHeight) ctxMenu.style.top  = (e.clientY - rect.height) + 'px';
+    };
+    bar.insertBefore(tab, addBtn);
+  });
+}
+
+document.getElementById('ctx-rename').onclick = e => {
+  e.stopPropagation();
+  const idx = state.ctxTabIdx; hideCtxMenu();
+  if (idx < 0) return;
+  const n = prompt('Renommer la feuille :', sheetNames[idx]);
+  if (n?.trim()) { sheetNames[idx] = n.trim(); renderTabs(); }
+};
+document.getElementById('ctx-delete').onclick = e => {
+  e.stopPropagation();
+  const idx = state.ctxTabIdx; hideCtxMenu();
+  if (idx < 0) return;
+  if (sheetData.length === 1) { alert('Impossible de supprimer la dernière feuille.'); return; }
+  if (!confirm(`Supprimer la feuille "${sheetNames[idx]}" ?`)) return;
+  sheetData.splice(idx,1); sheetStyles.splice(idx,1);
+  sheetNames.splice(idx,1); sheetMerges.splice(idx,1);
+  const newIdx = Math.min(state.sheet, sheetData.length-1);
+  state.sheet = newIdx;
+  hot.loadData(sheetData[newIdx]);
+  hot.updateSettings({ mergeCells: sheetMerges[newIdx] });
+  renderTabs();
+  hot.selectCell(0,0); syncNameBox(0,0,0,0); syncFBar(0,0); syncToolbar(0,0);
+};
+
+function switchSheet(idx) {
+  if (idx === state.sheet) return;
+  const src = hot.getSourceData();
+  src.forEach((row,r) => row.forEach((v,c) => { if (r<ROWS && c<COLS) sheetData[state.sheet][r][c]=v; }));
+  state.sheet = idx;
+  hot.loadData(sheetData[idx]);
+  hot.updateSettings({ mergeCells: sheetMerges[idx] });
+  renderTabs();
+  hot.selectCell(0,0); syncNameBox(0,0,0,0); syncFBar(0,0); syncToolbar(0,0);
+  document.getElementById('s-mode').textContent = 'Prêt';
+  document.getElementById('s-count').textContent = '';
+  document.getElementById('s-sum').textContent = '';
+  document.getElementById('s-avg').textContent = '';
+}
+
+document.getElementById('add-tab').onclick = () => {
+  const idx = sheetData.length;
+  sheetData.push(emptyGrid()); sheetStyles.push({});
+  sheetNames.push(`Feuil${idx+1}`); sheetMerges.push([]);
+  switchSheet(idx);
+};
+
+// ═══════════════════ RESIZE ═══════════════════
+function setGridHeight() {
+  const h = document.getElementById('grid-wrap').clientHeight;
+  if (h > 0) hot.updateSettings({ height: h });
+}
+window.addEventListener('resize', setGridHeight);
+setTimeout(setGridHeight, 50);
+
+// ═══════════════════ BOOT ═══════════════════
+renderTabs();
+hot.selectCell(0,0);
+</script>
+</body>
+</html>
